@@ -78,7 +78,7 @@ export function Invoices() {
             <span className="list__end mono">
               {money(i.total)}
               <span className="list__sub" style={{ display: "block" }}>
-                {outstanding(i) > 0.5 ? `due ${money2(outstanding(i))}` : "paid"}
+                {outstanding(i) > 0.5 ? `due ${money(outstanding(i))}` : "paid"}
               </span>
             </span>
             <Icon name="chevronRight" size={16} className="list__chev" />
