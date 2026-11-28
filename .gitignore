@@ -5,3 +5,6 @@ dist
 .dev.vars
 .wrangler
 *.log
+
+# agent scratch
+.openhands/
