@@ -1,5 +1,5 @@
-const url = import.meta.env.VITE_SUPABASE_URL ?? "https://wgdldjvmjrvpzqivauii.supabase.co";
-const key = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_oZVoq2ST0dE46uMseGPY6g_wsXDb-zG";
+const url = import.meta.env.VITE_SUPABASE_URL ?? "https://wbzbswhvthdkafuhkfur.supabase.co";
+const key = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_Awfhvqe-ynreCQlI2qm95g_OOiT8pKt";
 
 export const env = {
   supabaseUrl: url,
