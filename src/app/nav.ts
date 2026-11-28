@@ -12,86 +12,71 @@ export interface NavSection {
 
 export const NAV: NavSection[] = [
   {
-    title: "Operations",
+    title: "Overview",
     items: [
       { to: "/", label: "Dashboard", icon: "home" },
       { to: "/summary", label: "Summary", icon: "chart" },
-      { to: "/production", label: "Production", icon: "flask" },
-      { to: "/inventory", label: "Finished stock", icon: "box" },
-      { to: "/materials", label: "Raw materials", icon: "leaf" },
-      { to: "/supplies", label: "Supplies", icon: "truck" },
-      { to: "/schedule", label: "Schedule", icon: "calendar" },
-      { to: "/timeclock", label: "Time clock", icon: "clock" },
     ],
   },
   {
-    title: "Sales",
+    title: "Production",
     items: [
-      { to: "/clients", label: "Clients", icon: "users", adminOnly: true },
-      { to: "/orders", label: "Orders", icon: "download", adminOnly: true },
-      { to: "/invoices", label: "Invoices", icon: "receipt", adminOnly: true },
-      { to: "/balances", label: "Balances", icon: "wallet", adminOnly: true },
-      { to: "/catalog", label: "Catalog", icon: "grid", adminOnly: true },
+      { to: "/work-orders", label: "Work orders", icon: "flask" },
+      { to: "/items", label: "Items", icon: "grid" },
     ],
   },
   {
-    title: "Insights",
+    title: "Inventory",
+    items: [
+      { to: "/stock", label: "Stock on hand", icon: "box" },
+      { to: "/movements", label: "Movements", icon: "download" },
+    ],
+  },
+  {
+    title: "Trade",
+    items: [
+      { to: "/invoices", label: "Invoices", icon: "receipt" },
+      { to: "/payments", label: "Payments", icon: "wallet" },
+      { to: "/contacts", label: "Customers & suppliers", icon: "users" },
+    ],
+  },
+  {
+    title: "Books",
     items: [
       { to: "/reports", label: "Reports", icon: "chart" },
-      { to: "/audit", label: "Audit log", icon: "file" },
+      { to: "/accounts", label: "Chart of accounts", icon: "file" },
     ],
   },
   {
     title: "Company",
-    items: [
-      { to: "/info", label: "Business info", icon: "info" },
-      { to: "/admin", label: "Admin", icon: "settings", adminOnly: true },
-    ],
+    items: [{ to: "/settings", label: "Settings", icon: "settings", adminOnly: true }],
   },
 ];
 
 export const TABS: NavItem[] = [
   { to: "/", label: "Home", icon: "home" },
-  { to: "/production", label: "Production", icon: "flask" },
-  { to: "/inventory", label: "Stock", icon: "box" },
-  { to: "/invoices", label: "Billing", icon: "receipt", adminOnly: true },
+  { to: "/work-orders", label: "Orders", icon: "flask" },
+  { to: "/stock", label: "Stock", icon: "box" },
+  { to: "/invoices", label: "Invoices", icon: "receipt" },
 ];
 
 const TITLES: { pattern: string; title: string; eyebrow?: string }[] = [
-  { pattern: "/", title: "Dashboard" },
-  { pattern: "/summary", title: "Summary" },
-  { pattern: "/production", title: "Production" },
-  { pattern: "/production/:id", title: "Batch setup" },
-  { pattern: "/production/:id/run", title: "Running batch" },
-  { pattern: "/inventory", title: "Finished stock" },
-  { pattern: "/inventory/history", title: "Stock movements" },
-  { pattern: "/inventory/lookup", title: "Batch lookup" },
-  { pattern: "/materials", title: "Raw materials" },
-  { pattern: "/materials/receiving", title: "Receiving" },
-  { pattern: "/materials/reorder", title: "Reorder sheet" },
-  { pattern: "/materials/items", title: "Item catalog" },
-  { pattern: "/materials/log", title: "Material movements" },
-  { pattern: "/supplies", title: "Supplies" },
-  { pattern: "/schedule", title: "Production schedule" },
-  { pattern: "/timeclock", title: "Time clock" },
-  { pattern: "/clients", title: "Clients" },
-  { pattern: "/clients/:id", title: "Client" },
-  { pattern: "/orders", title: "Client orders" },
-  { pattern: "/invoices", title: "Invoices" },
-  { pattern: "/invoices/new", title: "New invoice" },
-  { pattern: "/invoices/:id", title: "Invoice" },
-  { pattern: "/balances", title: "Balances" },
-  { pattern: "/catalog", title: "Product catalog" },
-  { pattern: "/reports", title: "Reports" },
-  { pattern: "/audit", title: "Audit log" },
-  { pattern: "/info", title: "Business info" },
-  { pattern: "/admin", title: "Admin" },
-  { pattern: "/admin/recipes", title: "Recipes" },
-  { pattern: "/admin/recipes/:id", title: "Recipe editor" },
-  { pattern: "/admin/employees", title: "Employees" },
-  { pattern: "/client", title: "Client portal" },
-  { pattern: "/client/order", title: "New order" },
-  { pattern: "/client/orders", title: "My orders" },
+  { pattern: "/", title: "Dashboard", eyebrow: "Overview" },
+  { pattern: "/summary", title: "Summary", eyebrow: "Overview" },
+  { pattern: "/work-orders", title: "Work orders", eyebrow: "Production" },
+  { pattern: "/work-orders/:id", title: "Work order", eyebrow: "Production" },
+  { pattern: "/items", title: "Items", eyebrow: "Production" },
+  { pattern: "/items/:id", title: "Item", eyebrow: "Production" },
+  { pattern: "/stock", title: "Stock on hand", eyebrow: "Inventory" },
+  { pattern: "/movements", title: "Movements", eyebrow: "Inventory" },
+  { pattern: "/invoices", title: "Invoices", eyebrow: "Trade" },
+  { pattern: "/invoices/:id", title: "Invoice", eyebrow: "Trade" },
+  { pattern: "/payments", title: "Payments", eyebrow: "Trade" },
+  { pattern: "/contacts", title: "Customers & suppliers", eyebrow: "Trade" },
+  { pattern: "/contacts/:id", title: "Account", eyebrow: "Trade" },
+  { pattern: "/reports", title: "Reports", eyebrow: "Books" },
+  { pattern: "/accounts", title: "Chart of accounts", eyebrow: "Books" },
+  { pattern: "/settings", title: "Settings", eyebrow: "Company" },
 ];
 
 export const titleFor = (path: string): { title: string; eyebrow?: string } => {
@@ -105,5 +90,5 @@ export const titleFor = (path: string): { title: string; eyebrow?: string } => {
       }
     }
   }
-  return { title: "Malak & Sons" };
+  return { title: "MS-Factory" };
 };

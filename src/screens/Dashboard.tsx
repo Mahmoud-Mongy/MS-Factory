@@ -1,201 +1,213 @@
 import { useMemo } from "react";
 import { useRouter } from "../app/router";
-import { useAuth } from "../app/auth";
-import { useTable } from "../data/queries";
-import { balances, lowMaterials, stockByProduct } from "../data/selectors";
-import { dayKey, money, num } from "../lib/format";
-import { Button, Stat, Tile } from "../ui/primitives";
+import { useData, useErp } from "../erp/store";
+import { compact, monthLabel, money, qty } from "../erp/format";
+import { endOfMonth, startOfMonth } from "../erp/format";
+import {
+  aging,
+  availableMonths,
+  itemLabel,
+  latestMonth,
+  lowStock,
+  monthSeries,
+  payables,
+  productionFor,
+  receivables,
+  stockValue,
+  topContacts,
+  totalsFor,
+} from "../erp/kpi";
+import { Badge, Empty, PageHead, Section, Stat } from "../ui/primitives";
 import { Icon } from "../ui/Icon";
 
+const Bars = ({ series }: { series: { key: string; sales: number; purchases: number }[] }) => {
+  const max = Math.max(1, ...series.flatMap((s) => [s.sales, s.purchases]));
+  return (
+    <div className="bars">
+      {series.map((s) => (
+        <div className="bars__col" key={s.key}>
+          <div className="bars__pair">
+            <span className="bars__bar bars__bar--sales" style={{ height: `${(s.sales / max) * 100}%` }} title={`Sales ${money(s.sales)}`} />
+            <span className="bars__bar bars__bar--buys" style={{ height: `${(s.purchases / max) * 100}%` }} title={`Purchases ${money(s.purchases)}`} />
+          </div>
+          <span className="bars__label">{s.key.slice(5)}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export function Dashboard() {
+  const b = useData();
+  const { reload, refreshing } = useErp();
   const { navigate } = useRouter();
-  const { isAdmin, user, signOut } = useAuth();
 
-  const materialMoves = useTable("material_moves");
-  const materials = useTable("materials");
-  const stockMoves = useTable("stock_moves");
-  const invoices = useTable("invoices");
-  const payments = useTable("payments");
-  const orders = useTable("orders");
-  const schedule = useTable("schedule");
+  const month = latestMonth(b);
+  const from = startOfMonth(month);
+  const to = endOfMonth(month);
+  const totals = useMemo(() => totalsFor(b, month), [b, month]);
+  const series = useMemo(() => monthSeries(b, 12, latestMonth(b)), [b]);
+  const customers = useMemo(() => topContacts(b, "customer", from, to, 5), [b, from, to]);
+  const low = useMemo(() => lowStock(b), [b]);
+  const prod = useMemo(() => productionFor(b, from, to), [b, from, to]);
+  const recent = useMemo(
+    () => [...b.movements].sort((a, z) => (a.movement_date < z.movement_date ? 1 : -1)).slice(0, 7),
+    [b.movements],
+  );
+  const months = availableMonths(b);
 
-  const today = dayKey(Date.now());
-  const low = useMemo(() => lowMaterials(materials.data ?? [], materialMoves.data ?? []), [materials.data, materialMoves.data]);
-  const pending = useMemo(() => (orders.data ?? []).filter((o) => o.status === "pending"), [orders.data]);
-  const open = useMemo(() => balances(invoices.data ?? [], payments.data ?? []), [invoices.data, payments.data]);
-  const owed = open.reduce((a, b) => a + b.owed, 0);
-  const overdue = open.filter((b) => b.owed > 0 && b.oldestDays > 30).length;
-  const inStock = useMemo(() => [...stockByProduct(stockMoves.data).values()].reduce((a, b) => a + b, 0), [stockMoves.data]);
-  const todayPlan = useMemo(() => (schedule.data ?? []).filter((s) => s.day === today && s.qty > 0), [schedule.data, today]);
-  const planBins = todayPlan.reduce((a, s) => a + s.qty, 0);
-
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const netSales = totals.sales - totals.salesReturns;
+  const netPurchases = totals.purchases - totals.purchaseReturns;
 
   return (
     <div className="stack stack--lg">
-      <section className="hero">
-        <div className="hero__eyebrow">
-          {new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}
-        </div>
-        <h1>
-          {greeting}, {user?.name?.split(" ")[0] || "team"}.
-        </h1>
-        <p style={{ color: "#b9d3c4", marginTop: 6 }}>
-          {todayPlan.length ? `Today: ${planBins} bins to make` : "Nothing scheduled today"} · {num(inStock)} bins in stock
-        </p>
-        <div className="hero__stats">
-          <div>
-            <span>To produce</span>
-            <strong className="num">{planBins}</strong>
-          </div>
-          <div>
-            <span>Pending orders</span>
-            <strong className="num">{pending.length}</strong>
-          </div>
-          <div>
-            <span>Owed</span>
-            <strong className="num">{money(owed)}</strong>
-          </div>
-          <div>
-            <span>In stock</span>
-            <strong className="num">{num(inStock)}</strong>
-          </div>
-        </div>
-      </section>
-
-      {(low.length > 0 || pending.length > 0 || overdue > 0) && (
-        <div className="stack stack--sm">
-          {low.length > 0 && (
-            <button type="button" className="alertcard alertcard--warn" onClick={() => navigate("/materials/reorder")}>
-              <span className="alertcard__icon">
-                <Icon name="alert" size={18} />
-              </span>
-              <span className="alertcard__main">
-                <span className="alertcard__title">Low stock: {low.length} raw material{low.length > 1 ? "s" : ""}</span>
-                <span className="alertcard__sub">{low.slice(0, 3).map((m) => m.name).join(", ")}{low.length > 3 ? "…" : ""}</span>
-              </span>
-              <Icon name="chevronRight" size={16} className="alertcard__chev" />
-            </button>
-          )}
-          {pending.length > 0 && (
-            <button type="button" className="alertcard" onClick={() => navigate("/orders")}>
-              <span className="alertcard__icon">
-                <Icon name="download" size={18} />
-              </span>
-              <span className="alertcard__main">
-                <span className="alertcard__title">{pending.length} order{pending.length > 1 ? "s" : ""} waiting to be invoiced</span>
-                <span className="alertcard__sub">From the client portal · review and bill</span>
-              </span>
-              <Icon name="chevronRight" size={16} className="alertcard__chev" />
-            </button>
-          )}
-          {overdue > 0 && (
-            <button type="button" className="alertcard alertcard--terra" onClick={() => navigate("/balances")}>
-              <span className="alertcard__icon">
-                <Icon name="wallet" size={18} />
-              </span>
-              <span className="alertcard__main">
-                <span className="alertcard__title">{overdue} client balance{overdue > 1 ? "s" : ""} over 30 days</span>
-                <span className="alertcard__sub">{money(owed)} outstanding in total</span>
-              </span>
-              <Icon name="chevronRight" size={16} className="alertcard__chev" />
-            </button>
-          )}
-        </div>
-      )}
-
-      <section>
-        <div className="section-head">
-          <h2>Do next</h2>
-          <button type="button" className="section-head__link" onClick={() => navigate("/summary")}>
-            Full summary
+      <PageHead
+        eyebrow="Overview"
+        title={monthLabel(month)}
+        sub={`Latest activity · ${months.length} months of history · ${b.items.length} items`}
+        actions={
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => void reload()} disabled={refreshing}>
+            <Icon name="chart" size={16} /> {refreshing ? "Refreshing…" : "Refresh"}
           </button>
-        </div>
-        <div className="grid grid--2 md:grid--3 lg:grid--4">
-          <Tile icon="flask" title="Start production" sub="Pick a recipe, weigh step by step" onClick={() => navigate("/production")} />
-          <Tile icon="clock" tone="blue" title="Time clock" sub="Clock in, out, breaks & lunch" onClick={() => navigate("/timeclock")} />
-          <Tile icon="calendar" tone="amber" title="Today's plan" sub={todayPlan.length ? `${planBins} bins scheduled` : "Nothing scheduled"} onClick={() => navigate("/schedule")} />
-          <Tile icon="box" tone="terra" title="Ship stock" sub={`${num(inStock)} bins on hand`} onClick={() => navigate("/inventory")} />
-          <Tile icon="leaf" title="Raw materials" sub={low.length ? `${low.length} below par` : "Stock levels & deliveries"} onClick={() => navigate("/materials")} />
-          <Tile icon="truck" tone="blue" title="Supplies" sub="Move packs to the floor" onClick={() => navigate("/supplies")} />
-          {isAdmin && <Tile icon="receipt" tone="terra" title="New invoice" sub="Bill a client, ship the bins" onClick={() => navigate("/invoices/new")} />}
-          {isAdmin && (
-            <Tile
-              icon="users"
-              tone="plum"
-              title="Clients & orders"
-              sub={pending.length ? `${pending.length} pending order${pending.length > 1 ? "s" : ""}` : "Portal, prices, balances"}
-              onClick={() => navigate("/clients")}
-            />
-          )}
-        </div>
-      </section>
+        }
+      />
 
-      <div className="grid grid--2">
-        <Stat label="In stock" value={`${num(inStock)} bins`} sub="Finished product" />
-        <Stat label="Outstanding" value={money(owed)} sub={`${open.filter((b) => b.owed > 0).length} open balances`} />
+      <div className="grid grid--auto">
+        <Stat label="Sales this month" value={compact(netSales)} sub={`${money(netSales)}`} tone="accent" />
+        <Stat label="Purchases" value={compact(netPurchases)} sub={`${money(netPurchases)}`} />
+        <Stat label="Stock on hand" value={compact(stockValue(b))} sub={`${b.stock.length} item / warehouse rows`} />
+        <Stat label="Receivables" value={compact(receivables(b))} sub={`Payables ${compact(payables(b))}`} tone={receivables(b) > 0 ? "warn" : undefined} />
       </div>
 
-      <section>
-        <div className="section-head">
-          <h2>Today's plan</h2>
-          <button type="button" className="section-head__link" onClick={() => navigate("/schedule")}>
-            Full week
-          </button>
+      <Section
+        title="Sales vs purchases · last 12 months"
+        action={
+          <div className="legend">
+            <span className="legend__dot legend__dot--sales" /> Sales
+            <span className="legend__dot legend__dot--buys" /> Purchases
+          </div>
+        }
+      >
+        <div className="card card--pad-lg">
+          <Bars series={series} />
         </div>
-        {todayPlan.length ? (
+      </Section>
+
+      <div className="grid grid--2">
+        <Section title="Top customers this month" action={<button type="button" className="section-head__link" onClick={() => navigate("/contacts")}>All</button>}>
           <div className="list">
-            {todayPlan.map((row) => (
-              <div key={row.id} className="list__item">
-                <span className="avatar">
-                  <Icon name="flask" size={18} />
+            {customers.length === 0 && <Empty icon="users" title="No sales yet this month" />}
+            {customers.map((c) => (
+              <button key={c.id} type="button" className="list__item" onClick={() => navigate(`/contacts/${c.id}`)}>
+                <span className="avatar">{c.name.slice(0, 2)}</span>
+                <span className="list__main">
+                  <span className="list__title">{c.name}</span>
+                  <span className="list__sub">
+                    {c.count} invoice{c.count > 1 ? "s" : ""}
+                  </span>
                 </span>
-                <div className="list__main">
-                  <span className="list__title">{row.recipe_name}</span>
-                  <span className="list__sub">{row.qty} bins planned</span>
-                </div>
-                <Button size="sm" variant="ghost" onClick={() => navigate("/production")}>
-                  Start
-                </Button>
-              </div>
+                <span className="list__end mono">{compact(c.value)}</span>
+                <Icon name="chevronRight" size={16} className="list__chev" />
+              </button>
             ))}
           </div>
-        ) : (
-          <div className="card card--pad">
-            <div className="row row--between">
-              <span className="muted">Nothing on the plan for today.</span>
-              <Button size="sm" variant="secondary" onClick={() => navigate("/schedule")}>
-                Plan a batch
-              </Button>
-            </div>
+        </Section>
+
+        <Section title="Reorder soon" action={<button type="button" className="section-head__link" onClick={() => navigate("/stock")}>Stock</button>}>
+          <div className="list">
+            {low.length === 0 && <Empty icon="box" title="Nothing under its reorder level" text="Set a reorder level on an item to see it here." />}
+            {low.slice(0, 6).map((r) => (
+              <button key={`${r.item_id}-${r.variant_id}-${r.warehouse_id}`} type="button" className="list__item" onClick={() => navigate(`/items/${r.item_id}`)}>
+                <span className="list__main">
+                  <span className="list__title">{r.item_name_ar || r.item_name}</span>
+                  <span className="list__sub">
+                    {r.warehouse_name} · {qty(r.quantity)} {r.unit}
+                  </span>
+                </span>
+                <Badge tone="amber">≤ {qty(r.reorder_level)}</Badge>
+              </button>
+            ))}
           </div>
-        )}
-      </section>
+        </Section>
+      </div>
 
       <div className="grid grid--2">
-        <Button variant="quiet" icon="file" onClick={() => navigate("/audit")}>
-          Audit log
-        </Button>
-        <Button variant="quiet" icon="chart" onClick={() => navigate("/reports")}>
-          Reports
-        </Button>
-        <Button variant="quiet" icon="qr" onClick={() => navigate("/inventory/lookup")}>
-          Batch lookup
-        </Button>
-        <Button variant="quiet" icon="settings" onClick={() => isAdmin ? navigate("/admin") : navigate("/info")}>
-          {isAdmin ? "Admin" : "Business info"}
-        </Button>
+        <Section title="Production this month">
+          <div className="card card--pad-lg stack stack--sm">
+            <div className="row row--between">
+              <span className="muted">Work orders</span>
+              <strong className="mono">{prod.orders}</strong>
+            </div>
+            <div className="row row--between">
+              <span className="muted">Units produced</span>
+              <strong className="mono">{qty(prod.produced)}</strong>
+            </div>
+            <div className="row row--between">
+              <span className="muted">Material cost</span>
+              <strong className="mono">{money(prod.materialCost)}</strong>
+            </div>
+            <div className="row row--between">
+              <span className="muted">Average unit cost</span>
+              <strong className="mono">{money(prod.unitCost)}</strong>
+            </div>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => navigate("/work-orders")}>
+              Open work orders <Icon name="chevronRight" size={15} />
+            </button>
+          </div>
+        </Section>
+
+        <Section title="Recent stock movements" action={<button type="button" className="section-head__link" onClick={() => navigate("/movements")}>All</button>}>
+          <div className="list">
+            {recent.map((m) => (
+              <div className="list__item" key={m.id}>
+                <span className={`movement-dot movement-dot--${m.quantity >= 0 ? "in" : "out"}`} />
+                <span className="list__main">
+                  <span className="list__title">{itemLabel(b, m.item_id)}</span>
+                  <span className="list__sub">
+                    {m.movement_date} · {m.kind.replace(/_/g, " ")}
+                  </span>
+                </span>
+                <span className="list__end mono">
+                  {m.quantity >= 0 ? "+" : ""}
+                  {qty(m.quantity)}
+                </span>
+              </div>
+            ))}
+            {recent.length === 0 && <Empty icon="box" title="No movements yet" />}
+          </div>
+        </Section>
       </div>
 
-      <div className="row row--between" style={{ padding: "0 2px" }}>
-        <span className="muted" style={{ fontSize: 12.5 }}>
-          Signed in as {user?.email || user?.name}{isAdmin ? " · admin" : ""}
-        </span>
-        <button type="button" className="section-head__link" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </div>
+      <Section title="Debt ageing">
+        <div className="aging">
+          {(["customer", "supplier"] as const).map((side) => {
+            const rows = aging(b, side).slice(0, 4);
+            return (
+              <div className="card card--pad-lg" key={side}>
+                <div className="section-head" style={{ marginBottom: 8 }}>
+                  <h3>{side === "customer" ? "Customers owe you" : "You owe suppliers"}</h3>
+                  <strong className="mono">{money(side === "customer" ? receivables(b) : payables(b))}</strong>
+                </div>
+                {rows.length === 0 && <p className="muted">Nothing outstanding.</p>}
+                {rows.map((r) => (
+                  <div className="aging__row" key={r.contact.id}>
+                    <button type="button" className="aging__name" onClick={() => navigate(`/contacts/${r.contact.id}`)}>
+                      {r.contact.name}
+                    </button>
+                    <div className="aging__buckets">
+                      <span className="aging__b aging__b--0">{compact(r.d0)}</span>
+                      <span className="aging__b aging__b--30">{compact(r.d30)}</span>
+                      <span className="aging__b aging__b--60">{compact(r.d60)}</span>
+                      <span className="aging__b aging__b--90">{compact(r.d90)}</span>
+                    </div>
+                    <span className="mono">{compact(r.total)}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </Section>
     </div>
   );
 }

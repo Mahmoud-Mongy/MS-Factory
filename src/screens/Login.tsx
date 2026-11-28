@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useAuth } from "../app/auth";
-import { env } from "../lib/env";
 import { Button, Field, Input } from "../ui/primitives";
 
 export function Login() {
   const { signIn } = useAuth();
-  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -14,7 +13,7 @@ export function Login() {
     setBusy(true);
     setError("");
     try {
-      await signIn(identifier, password);
+      await signIn(email, password);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sign in.");
     } finally {
@@ -26,17 +25,17 @@ export function Login() {
     <div className="login">
       <section className="login__brand">
         <div className="login__brand-inner">
-          <img src="/logo.jpg" alt="Malak & Sons" className="login__logo" />
-          <div className="login__eyebrow">Malak &amp; Sons</div>
-          <h1>Production, stock and billing in one place.</h1>
+          <img src="/logo.jpg" alt="MS-Factory" className="login__logo" />
+          <div className="login__eyebrow">MS-Factory</div>
+          <h1>Production, stock and books in one place.</h1>
           <p>
-            Batches with step-by-step weighing, live raw-material stock, finished bins, client orders and invoices —
-            built for the floor and the office.
+            Work orders with material costs, FIFO stock layers, purchases and sales invoices, payments and a full
+            double-entry ledger — one database, one screen at a time.
           </p>
           <ul className="login__points">
-            <li>Weigh-as-you-go batch cards, scaled to any multiplier</li>
-            <li>Stock that updates itself from production and shipments</li>
-            <li>Client ledger, invoices and payments that reconcile</li>
+            <li>Work orders that consume materials and post costs</li>
+            <li>Stock on hand valued at FIFO, warehouse by warehouse</li>
+            <li>Invoices, payments and a ledger that always balances</li>
           </ul>
         </div>
       </section>
@@ -46,38 +45,38 @@ export function Login() {
           <div className="login__mobile-brand">
             <img src="/logo.jpg" alt="" />
             <div>
-              <div className="login__eyebrow">Malak &amp; Sons</div>
+              <div className="login__eyebrow">MS-Factory</div>
               <strong>Sign in</strong>
             </div>
           </div>
 
           <h2 className="login__title">Welcome back</h2>
           <p className="muted" style={{ marginBottom: 18 }}>
-            Staff sign in with their email. Clients use the client ID they were given.
+            Sign in with the email and password of your factory account.
           </p>
 
           <form
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              void submit();
+              if (!busy) void submit();
             }}
           >
-            <Field label="Email or client ID" htmlFor="login-id">
+            <Field label="Email" htmlFor="login-email">
               <Input
-                id="login-id"
-                autoCapitalize="none"
-                autoCorrect="off"
+                id="login-email"
+                type="email"
                 autoComplete="username"
                 inputMode="email"
-                placeholder="you@malakandsons.com"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="you@msfactory.eg"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
               />
             </Field>
-            <Field label="Password" htmlFor="login-pw">
+            <Field label="Password" htmlFor="login-password" error={error || undefined}>
               <Input
-                id="login-pw"
+                id="login-password"
                 type="password"
                 autoComplete="current-password"
                 placeholder="••••••••"
@@ -85,17 +84,12 @@ export function Login() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
-
-            {error && <div className="banner banner--danger">{error}</div>}
-
-            <Button type="submit" variant="primary" size="lg" block loading={busy}>
-              Sign in
+            <Button type="submit" variant="primary" block size="lg" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
             </Button>
           </form>
 
-          <p className="login__foot">
-            Sessions stay signed in on this device. {env.demo && <strong>Demo mode: password is “demo”.</strong>}
-          </p>
+          <p className="login__foot">Sessions stay signed in on this device.</p>
         </div>
       </section>
     </div>

@@ -1,35 +1,32 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
-import { titleFor } from "./nav";
-import { NAV, TABS } from "./nav";
+import { NAV, TABS, titleFor } from "./nav";
 import { useRouter } from "./router";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { Button } from "../ui/primitives";
-import { useTable } from "../data/queries";
-
-const pendingCount = (orders: { status: string }[] | undefined) =>
-  (orders ?? []).filter((o) => o.status === "pending").length;
+import { useErp } from "../erp/store";
 
 export function Shell({ children }: { children: ReactNode }) {
   const { path, navigate, canBack, back } = useRouter();
-  const { isAdmin, user, role, signOut } = useAuth();
+  const { isAdmin, user, signOut } = useAuth();
+  const { data } = useErp();
   const [more, setMore] = useState(false);
-  const orders = useTable("orders", { order: { column: "created_at", ascending: false } });
-  const pending = role === "admin" ? pendingCount(orders.data) : 0;
 
+  const pending = (data?.work_orders ?? []).filter((w) => w.status === "in_progress" || w.status === "draft" || w.status === "planned").length;
   const { title, eyebrow } = titleFor(path);
   const visible = (adminOnly?: boolean) => !adminOnly || isAdmin;
   const tabs = TABS.filter((t) => visible(t.adminOnly));
-  const isRoot = path === "/" || path === "/client";
+  const isRoot = path === "/";
+  const logo = data?.settings.logo ?? "/logo.jpg";
 
   const sidebar = (
     <aside className="sidebar">
       <div className="sb-brand">
-        <img src="/logo.jpg" alt="" />
+        <img src={logo} alt="" />
         <div>
-          <div className="sb-brand__name">Malak &amp; Sons</div>
-          <div className="sb-brand__sub">Production</div>
+          <div className="sb-brand__name">{data?.settings.company_name ?? "MS-Factory"}</div>
+          <div className="sb-brand__sub">{data?.settings.costing_method ? `FIFO costing` : "Factory"}</div>
         </div>
       </div>
       <nav className="sb-nav">
@@ -49,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 >
                   <Icon name={item.icon} />
                   {item.label}
-                  {item.to === "/orders" && pending > 0 && <span className="sb-badge">{pending}</span>}
+                  {item.to === "/work-orders" && pending > 0 && <span className="sb-badge">{pending}</span>}
                 </button>
               ))}
             </div>
@@ -65,27 +62,26 @@ export function Shell({ children }: { children: ReactNode }) {
     </aside>
   );
 
-  const tabbar =
-    role === "client" ? null : (
-      <nav className="tabbar" aria-label="Main">
-        {tabs.map((t) => (
-          <button
-            key={t.to}
-            type="button"
-            className="tabbar__item"
-            aria-current={path === t.to ? "page" : undefined}
-            onClick={() => navigate(t.to)}
-          >
-            <Icon name={t.icon} />
-            <span>{t.label}</span>
-          </button>
-        ))}
-        <button type="button" className="tabbar__item" onClick={() => setMore(true)} aria-label="More">
-          <Icon name="grid" />
-          <span>More</span>
+  const tabbar = (
+    <nav className="tabbar" aria-label="Main">
+      {tabs.map((t) => (
+        <button
+          key={t.to}
+          type="button"
+          className="tabbar__item"
+          aria-current={path === t.to ? "page" : undefined}
+          onClick={() => navigate(t.to)}
+        >
+          <Icon name={t.icon} />
+          <span>{t.label}</span>
         </button>
-      </nav>
-    );
+      ))}
+      <button type="button" className="tabbar__item" onClick={() => setMore(true)} aria-label="More">
+        <Icon name="grid" />
+        <span>More</span>
+      </button>
+    </nav>
+  );
 
   return (
     <div className="shell">
@@ -97,7 +93,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Icon name="back" />
             </button>
           ) : (
-            <img src="/logo.jpg" alt="" width={32} height={32} style={{ borderRadius: 9 }} />
+            <img src={logo} alt="" width={32} height={32} style={{ borderRadius: 9 }} />
           )}
           <div className="topbar__title">
             {eyebrow && <span className="topbar__eyebrow">{eyebrow}</span>}
@@ -152,7 +148,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     <span className="list__title" style={{ flex: 1 }}>
                       {item.label}
                     </span>
-                    {item.to === "/orders" && pending > 0 && <span className="badge badge--terra">{pending}</span>}
+                    {item.to === "/work-orders" && pending > 0 && <span className="badge badge--terra">{pending}</span>}
                   </button>
                 ))}
               </div>
@@ -160,7 +156,7 @@ export function Shell({ children }: { children: ReactNode }) {
           );
         })}
         <div className="field__hint" style={{ textAlign: "center" }}>
-          {user?.email} · {role}
+          {user?.email}
         </div>
       </Sheet>
     </div>

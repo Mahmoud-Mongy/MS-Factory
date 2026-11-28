@@ -1,243 +1,193 @@
-import { useMemo } from "react";
-import { useRouter } from "../app/router";
-import { useAuth } from "../app/auth";
-import { useTable } from "../data/queries";
-import { balances, lowMaterials, stockByProduct } from "../data/selectors";
-import { dayKey, fmtTime, money, num, relDay } from "../lib/format";
-import { Badge, Banner, Button, Empty, Stat, Tile } from "../ui/primitives";
+import { useMemo, useState } from "react";
+import { useData } from "../erp/store";
+import {
+  addMonths,
+  compact,
+  endOfMonth,
+  money,
+  monthLabel,
+  qty,
+  startOfMonth,
+} from "../erp/format";
+import { aging, availableMonths, latestMonth, ledgerTotals, lowStock, productionFor, receivables, payables, stockValue, totalsFor } from "../erp/kpi";
+import { PageHead, Section, Stat } from "../ui/primitives";
 import { Icon } from "../ui/Icon";
 
+const Row = ({ label, value, tone, strong }: { label: string; value: string; tone?: "pos" | "neg"; strong?: boolean }) => (
+  <div className={`sum__row${strong ? " sum__row--strong" : ""}`}>
+    <span>{label}</span>
+    <span className={`mono${tone ? ` ${tone === "pos" ? "pos" : "neg"}` : ""}`}>{value}</span>
+  </div>
+);
+
+const delta = (now: number, before: number): { text: string; dir: "up" | "down" | "flat" } => {
+  if (!before) return { text: "—", dir: "flat" };
+  const change = ((now - before) / Math.abs(before)) * 100;
+  if (Math.abs(change) < 0.5) return { text: "0%", dir: "flat" };
+  return { text: `${change > 0 ? "+" : ""}${change.toFixed(0)}%`, dir: change > 0 ? "up" : "down" };
+};
+
 export function Summary() {
-  const { navigate } = useRouter();
-  const { isAdmin, user } = useAuth();
+  const b = useData();
+  const months = useMemo(() => availableMonths(b), [b]);
+  const [month, setMonth] = useState(() => latestMonth(b));
 
-  const stockMoves = useTable("stock_moves", { order: { column: "created_at", ascending: false } });
-  const materialMoves = useTable("material_moves", { order: { column: "created_at", ascending: false } });
-  const materials = useTable("materials", { order: { column: "name" } });
-  const invoices = useTable("invoices", { order: { column: "created_at", ascending: false } });
-  const payments = useTable("payments");
-  const orders = useTable("orders", { order: { column: "created_at", ascending: false } });
-  const batches = useTable("batches", { order: { column: "start_time", ascending: false } });
-  const schedule = useTable("schedule");
+  const t = useMemo(() => totalsFor(b, month), [b, month]);
+  const prev = useMemo(() => totalsFor(b, addMonths(month, -1)), [b, month]);
+  const prod = useMemo(() => productionFor(b, startOfMonth(month), endOfMonth(month)), [b, month]);
 
-  const today = dayKey(Date.now());
+  const netSales = t.sales - t.salesReturns;
+  const netPurchases = t.purchases - t.purchaseReturns;
+  const cashNet = t.collected - t.paid;
 
-  const stock = useMemo(() => stockByProduct(stockMoves.data), [stockMoves.data]);
-  const binsInStock = useMemo(() => [...stock.values()].reduce((a, b) => a + b, 0), [stock]);
-  const low = useMemo(() => lowMaterials(materials.data ?? [], materialMoves.data ?? []), [materials.data, materialMoves.data]);
-  const open = useMemo(() => balances(invoices.data ?? [], payments.data ?? []), [invoices.data, payments.data]);
-  const owed = useMemo(() => open.reduce((a, b) => a + b.owed, 0), [open]);
-  const pending = useMemo(() => (orders.data ?? []).filter((o) => o.status === "pending"), [orders.data]);
-  const todaySchedule = useMemo(() => (schedule.data ?? []).filter((s) => s.day === today && s.qty > 0), [schedule.data, today]);
-  const todayBatches = useMemo(
-    () => (batches.data ?? []).filter((b) => dayKey(b.start_time) === today),
-    [batches.data, today],
-  );
-  const binsToday = useMemo(
+  const ledger = useMemo(() => ledgerTotals(b, startOfMonth(month), endOfMonth(month)), [b, month]);
+  const cogs = ledger.cogs;
+  const grossProfit = ledger.income - ledger.cogs;
+
+  const rec = receivables(b);
+  const pay = payables(b);
+  const stock = stockValue(b);
+  const low = lowStock(b);
+
+  const unbalanced = useMemo(
     () =>
-      (stockMoves.data ?? [])
-        .filter((m) => m.reason === "production" && dayKey(m.created_at) === today)
-        .reduce((a, m) => a + Number(m.delta), 0),
-    [stockMoves.data, today],
+      b.journal
+        .filter((j) => j.entry_date >= startOfMonth(month) && j.entry_date <= endOfMonth(month))
+        .filter((j) => {
+          const d = j.lines.reduce((s, l) => s + l.debit, 0);
+          const c = j.lines.reduce((s, l) => s + l.credit, 0);
+          return Math.abs(d - c) > 0.01;
+        }).length,
+    [b.journal, month],
   );
-  const scheduledBins = todaySchedule.reduce((a, s) => a + s.qty, 0);
 
-  const activity = useMemo(() => {
-    const rows = [
-      ...(stockMoves.data ?? []).slice(0, 6).map((m) => ({
-        id: `s-${m.id}`,
-        at: m.created_at,
-        title: m.product,
-        sub: `${m.reason}${m.client ? ` · ${m.client}` : ""}${m.batch_num ? ` · ${m.batch_num}` : ""}`,
-        delta: Number(m.delta),
-        unit: "bins",
-      })),
-      ...(materialMoves.data ?? []).slice(0, 6).map((m) => ({
-        id: `m-${m.id}`,
-        at: m.created_at,
-        title: m.material,
-        sub: `${m.reason}${m.supplier ? ` · ${m.supplier}` : ""}`,
-        delta: Number(m.delta),
-        unit: m.unit ?? "",
-      })),
-    ];
-    return rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 6);
-  }, [stockMoves.data, materialMoves.data]);
+  const dSales = delta(netSales, prev.sales - prev.salesReturns);
+  const dPurch = delta(netPurchases, prev.purchases - prev.purchaseReturns);
 
-  const loading = stockMoves.isLoading || materials.isLoading;
+  const warehouses = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of b.stock) map.set(r.warehouse_name, (map.get(r.warehouse_name) ?? 0) + r.value);
+    return [...map.entries()].sort((a, z) => z[1] - a[1]).slice(0, 5);
+  }, [b.stock]);
 
   return (
     <div className="stack stack--lg">
-      <section className="hero">
-        <div className="hero__eyebrow">{new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</div>
-        <div className="row row--between" style={{ alignItems: "flex-end", gap: 16 }}>
-          <div>
-            <h1>Good to see you, {user?.name?.split(" ")[0] || "team"}.</h1>
-            <p style={{ color: "#b9d3c4", marginTop: 6 }}>
-              {todayBatches.length
-                ? `${todayBatches.length} batch${todayBatches.length > 1 ? "es" : ""} run today · ${num(binsToday)} bins packed`
-                : "No batches run yet today."}
-            </p>
-          </div>
-          <Button variant="secondary" icon="flask" onClick={() => navigate("/production")}>
-            Start production
-          </Button>
+      <PageHead
+        eyebrow="Overview"
+        title="Monthly summary"
+        sub="The closing sheet: what came in, what went out, what is still owed."
+        actions={
+          <button type="button" className="btn btn--ghost btn--sm print-only-hide" onClick={() => window.print()}>
+            <Icon name="print" size={16} /> Print
+          </button>
+        }
+      />
+
+      <div className="monthbar">
+        <button type="button" className="iconbtn" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
+          <Icon name="chevronLeft" />
+        </button>
+        <div className="monthbar__label">
+          <strong>{monthLabel(month)}</strong>
+          <span className="muted">{months.length} months available</span>
         </div>
-
-        <div className="hero__stats">
-          <div>
-            <span>Bins today</span>
-            <strong className="num">{num(binsToday)}</strong>
-          </div>
-          <div>
-            <span>Scheduled</span>
-            <strong className="num">{num(scheduledBins)}</strong>
-          </div>
-          <div>
-            <span>In stock</span>
-            <strong className="num">{num(binsInStock)}</strong>
-          </div>
-          <div>
-            <span>Batches</span>
-            <strong className="num">{todayBatches.length}</strong>
-          </div>
-        </div>
-      </section>
-
-      {low.length > 0 && (
-        <Banner tone="danger">
-          <strong>{low.length} raw material{low.length > 1 ? "s" : ""} at or below par:</strong>{" "}
-          {low.slice(0, 4).map((m) => m.name).join(", ")}
-          {low.length > 4 ? "…" : ""}
-          <div style={{ marginTop: 8 }}>
-            <Button size="sm" variant="warn" onClick={() => navigate("/materials/reorder")}>
-              Open reorder sheet
-            </Button>
-          </div>
-        </Banner>
-      )}
-
-      <div className="grid grid--2 md:grid--3 lg:grid--3">
-        <Stat label="Pending orders" value={pending.length} sub={pending.length ? "Waiting to be invoiced" : "All caught up"} tone={pending.length ? "warn" : undefined} />
-        <Stat label="Outstanding" value={money(owed)} sub={`${open.filter((b) => b.owed > 0).length} client balances`} />
-        <Stat label="In stock" value={`${num(binsInStock)} bins`} sub="Finished product" className="stat--wide" />
+        <button type="button" className="iconbtn" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
+          <Icon name="chevronRight" />
+        </button>
       </div>
 
-      <section>
-        <div className="section-head">
-          <h2>Today's schedule</h2>
-          <button type="button" className="section-head__link" onClick={() => navigate("/schedule")}>
-            Full week
-          </button>
-        </div>
-        {todaySchedule.length ? (
-          <div className="list">
-            {todaySchedule.map((row) => (
-              <div key={row.id} className="list__item">
-                <span className="avatar">
-                  <Icon name="flask" size={18} />
+      <div className="grid grid--auto">
+        <Stat label="Net sales" value={compact(netSales)} sub={money(netSales)} tone="accent" />
+        <Stat label="Net purchases" value={compact(netPurchases)} sub={money(netPurchases)} />
+        <Stat label="Net cash" value={compact(cashNet)} sub={`In ${compact(t.collected)} · Out ${compact(t.paid)}`} tone={cashNet < 0 ? "warn" : undefined} />
+        <Stat label="Stock value" value={compact(stock)} sub={`${low.length} items to reorder`} />
+      </div>
+
+      <div className="grid grid--2">
+        <Section title="Trading account">
+          <div className="card card--pad-lg sum">
+            <Row label="Sales invoices" value={money(t.sales)} />
+            <Row label="Sales returns" value={`(${money(t.salesReturns)})`} tone="neg" />
+            <Row label="Net sales" value={money(netSales)} strong />
+            <div className="sum__gap" />
+            <Row label="Purchases" value={money(t.purchases)} />
+            <Row label="Purchase returns" value={`(${money(t.purchaseReturns)})`} tone="neg" />
+            <Row label="Net purchases" value={money(netPurchases)} strong />
+            <div className="sum__gap" />
+            <Row label="Cost of goods sold" value={money(cogs)} />
+            <Row label="Gross profit" value={money(grossProfit)} tone={grossProfit >= 0 ? "pos" : "neg"} strong />
+            <Row label="Other expenses" value={money(ledger.otherExpenses)} />
+            <Row label="Net profit" value={money(ledger.netProfit)} tone={ledger.netProfit >= 0 ? "pos" : "neg"} strong />
+            <div className="sum__note">
+              <Icon name="arrowUp" size={14} className={dSales.dir === "down" ? "rotate-180" : undefined} />
+              Sales {dSales.text} vs last month · Purchases {dPurch.text}
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Cash & balances">
+          <div className="card card--pad-lg sum">
+            <Row label="Collected from customers" value={money(t.collected)} tone="pos" />
+            <Row label="Paid to suppliers" value={`(${money(t.paid)})`} tone="neg" />
+            <Row label="Net cash movement" value={money(cashNet)} strong tone={cashNet >= 0 ? "pos" : "neg"} />
+            <div className="sum__gap" />
+            <Row label="Receivables (customers)" value={money(rec)} />
+            <Row label="Payables (suppliers)" value={money(pay)} />
+            <Row label="Working capital" value={money(rec - pay)} strong />
+            <div className="sum__gap" />
+            <Row label="Invoices issued" value={String(b.invoices.filter((i) => i.issue_date >= startOfMonth(month) && i.issue_date <= endOfMonth(month) && !i.voided_at).length)} />
+            <Row label="Payments recorded" value={String(b.payments.filter((p) => p.date >= startOfMonth(month) && p.date <= endOfMonth(month) && !p.reversed_at).length)} />
+          </div>
+        </Section>
+      </div>
+
+      <div className="grid grid--2">
+        <Section title="Production">
+          <div className="card card--pad-lg sum">
+            <Row label="Work orders" value={String(prod.orders)} />
+            <Row label="Units produced" value={qty(prod.produced)} />
+            <Row label="Materials consumed" value={money(prod.materialCost)} />
+            <Row label="Extra costs" value={money(prod.extraCost)} />
+            <Row label="Average unit cost" value={money(prod.unitCost)} strong />
+          </div>
+        </Section>
+
+        <Section title="Stock by warehouse">
+          <div className="card card--pad-lg sum">
+            {warehouses.map(([name, value]) => (
+              <div className="sum__row" key={name}>
+                <span>{name}</span>
+                <span className="bar-inline">
+                  <span style={{ width: `${(value / Math.max(1, stock)) * 100}%` }} />
                 </span>
-                <div className="list__main">
-                  <span className="list__title">{row.recipe_name}</span>
-                  <span className="list__sub">
-                    {row.qty} bin{row.qty > 1 ? "s" : ""} planned
-                  </span>
-                </div>
-                <div className="list__end">
-                  <Button size="sm" variant="quiet" onClick={() => navigate("/production")}>
-                    Start
-                  </Button>
-                </div>
+                <span className="mono">{compact(value)}</span>
               </div>
             ))}
+            <div className="sum__gap" />
+            <Row label="Total stock value" value={money(stock)} strong />
           </div>
-        ) : (
-          <div className="card">
-            <Empty icon="calendar" title="Nothing scheduled today" text="Add recipes to the weekly schedule to see them here." action={<Button size="sm" variant="secondary" onClick={() => navigate("/schedule")}>Open schedule</Button>} />
-          </div>
-        )}
-      </section>
-
-      <div className="grid lg:grid--2">
-        <section>
-          <div className="section-head">
-            <h2>Recent activity</h2>
-            <button type="button" className="section-head__link" onClick={() => navigate("/audit")}>
-              Audit log
-            </button>
-          </div>
-          {loading ? (
-            <div className="card stack stack--sm">
-              <div className="skel" style={{ width: "70%" }} />
-              <div className="skel" style={{ width: "50%" }} />
-              <div className="skel" style={{ width: "60%" }} />
-            </div>
-          ) : activity.length ? (
-            <div className="list">
-              {activity.map((a) => (
-                <div key={a.id} className="list__item">
-                  <span className={`avatar${a.delta < 0 ? " avatar--terra" : ""}`}>
-                    <Icon name={a.delta < 0 ? "arrowDown" : "arrowUp"} size={16} />
-                  </span>
-                  <div className="list__main">
-                    <span className="list__title">{a.title}</span>
-                    <span className="list__sub">{a.sub}</span>
-                  </div>
-                  <div className="list__end" style={{ flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-                    <span className="num" style={{ fontWeight: 700 }}>
-                      {a.delta > 0 ? "+" : ""}
-                      {num(a.delta)} {a.unit}
-                    </span>
-                    <span className="list__sub">{fmtTime(a.at)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="card">
-              <Empty icon="file" title="No movements yet" text="Production, receiving and shipments will appear here." />
-            </div>
-          )}
-        </section>
-
-        <section>
-          <div className="section-head">
-            <h2>Jump to</h2>
-          </div>
-          <div className="grid grid--2">
-            <Tile icon="flask" title="New batch" sub="Weigh, churn, label" onClick={() => navigate("/production")} />
-            <Tile icon="box" title="Finished stock" sub="Bins on hand · ship" tone="blue" onClick={() => navigate("/inventory")} />
-            <Tile icon="leaf" title="Raw materials" sub="Levels · receiving" onClick={() => navigate("/materials")} />
-            <Tile icon="clock" title="Time clock" sub="Clock in / out" tone="amber" onClick={() => navigate("/timeclock")} />
-            {isAdmin && (
-              <>
-                <Tile icon="receipt" title="Invoices" sub="Bill a client" tone="plum" onClick={() => navigate("/invoices")} />
-                <Tile icon="users" title="Clients" sub="Ledger & prices" onClick={() => navigate("/clients")} />
-              </>
-            )}
-          </div>
-          {open.some((b) => b.owed > 0) && (
-            <div className="card" style={{ marginTop: 12 }}>
-              <div className="row row--between" style={{ marginBottom: 6 }}>
-                <strong>Open balances</strong>
-                <Badge tone="terra">{money(owed)}</Badge>
-              </div>
-              {open
-                .filter((b) => b.owed > 0)
-                .slice(0, 4)
-                .map((b) => (
-                  <div key={b.client} className="kv">
-                    <span className="kv__k">{b.client}</span>
-                    <span className="kv__v num">{money(b.owed)}</span>
-                  </div>
-                ))}
-              <div className="list__sub" style={{ marginTop: 6 }}>
-                Oldest invoice {relDay(new Date(Date.now() - Math.max(...open.map((b) => b.oldestDays)) * 86_400_000))}
-              </div>
-            </div>
-          )}
-        </section>
+        </Section>
       </div>
+
+      <Section title="Closing checks">
+        <div className="card card--pad-lg checks">
+          <div className={`check ${unbalanced === 0 ? "check--ok" : "check--bad"}`}>
+            <Icon name={unbalanced === 0 ? "check" : "alert"} size={16} />
+            {unbalanced === 0 ? "Journal entries balance this month" : `${unbalanced} unbalanced journal entries`}
+          </div>
+          <div className={`check ${rec >= 0 ? "check--ok" : "check--bad"}`}>
+            <Icon name={rec >= 0 ? "check" : "alert"} size={16} />
+            Receivables {money(rec)}
+          </div>
+          <div className={`check ${low.length === 0 ? "check--ok" : "check--warn"}`}>
+            <Icon name={low.length === 0 ? "check" : "alert"} size={16} />
+            {low.length === 0 ? "No item below reorder level" : `${low.length} items below reorder level`}
+          </div>
+          <div className="check check--ok">
+            <Icon name="check" size={16} /> {aging(b, "customer").length} customers and {aging(b, "supplier").length} suppliers with open balances
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }

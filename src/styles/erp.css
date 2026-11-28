@@ -1,0 +1,370 @@
+/* ---------- ERP screens ---------- */
+
+.boot {
+  min-height: 100vh;
+  background: var(--cream);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  align-items: center;
+}
+.filters .searchbox {
+  flex: 1 1 220px;
+}
+
+/* Column chart: sales vs purchases */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 190px;
+  padding-top: 8px;
+}
+.bars__col {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+.bars__pair {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  width: 100%;
+}
+.bars__bar {
+  display: block;
+  width: 46%;
+  max-width: 18px;
+  min-height: 2px;
+  border-radius: 6px 6px 2px 2px;
+  transition: height 0.25s var(--ease);
+}
+.bars__bar--sales {
+  background: linear-gradient(180deg, var(--forest-500), var(--forest-700));
+}
+.bars__bar--buys {
+  background: var(--sand);
+  border: 1px solid var(--line-strong);
+}
+.bars__label {
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.legend__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.legend__dot--sales {
+  background: var(--forest-600);
+}
+.legend__dot--buys {
+  background: var(--sand);
+  border: 1px solid var(--line-strong);
+}
+
+/* Movements & payments markers */
+.movement-dot {
+  width: 8px;
+  height: 34px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.movement-dot--in {
+  background: var(--forest-500);
+}
+.movement-dot--out {
+  background: var(--terra-500);
+}
+
+.list--cards .list__item {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+}
+.list__item--tall {
+  align-items: flex-start;
+}
+
+.thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+/* Month stepper (Summary) */
+.monthbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  box-shadow: var(--shadow-1);
+}
+.monthbar__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.monthbar__label strong {
+  font-size: var(--fs-lg);
+}
+
+/* Summary sheet rows */
+.sum {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sum__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-sm);
+}
+.sum__row:last-child {
+  border-bottom: 0;
+}
+.sum__row--strong {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+.sum__gap {
+  height: 1px;
+  background: var(--line-strong);
+  margin: 4px 0;
+}
+.sum__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  padding-top: 8px;
+}
+.pos {
+  color: var(--forest-600);
+}
+.neg {
+  color: var(--terra-600);
+}
+.rotate-180 {
+  transform: rotate(180deg);
+}
+
+.bar-inline {
+  flex: 1 1 auto;
+  height: 7px;
+  background: var(--forest-50);
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 40px;
+}
+.bar-inline > span {
+  display: block;
+  height: 100%;
+  background: var(--forest-500);
+  border-radius: 999px;
+}
+
+/* Closing checks */
+.checks {
+  display: grid;
+  gap: 8px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: var(--cream-2);
+  color: var(--ink-2);
+}
+.check--ok {
+  background: var(--forest-50);
+  color: var(--forest-700);
+}
+.check--warn {
+  background: var(--amber-100);
+  color: var(--amber-600);
+}
+.check--bad {
+  background: var(--danger-100);
+  color: var(--danger-600);
+}
+
+/* Debt ageing */
+.aging {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--s4);
+}
+.aging__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-sm);
+}
+.aging__name {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.aging__name:hover {
+  color: var(--forest-600);
+  text-decoration: underline;
+}
+.aging__buckets {
+  display: flex;
+  gap: 4px;
+}
+.aging__b {
+  font-size: var(--fs-xs);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+  background: var(--cream-2);
+  color: var(--ink-3);
+}
+.aging__b--30 {
+  background: var(--amber-100);
+  color: var(--amber-600);
+}
+.aging__b--60 {
+  background: var(--terra-100);
+  color: var(--terra-600);
+}
+.aging__b--90 {
+  background: var(--danger-100);
+  color: var(--danger-600);
+}
+
+/* Tables */
+.table th.num,
+.table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table td .badge {
+  margin-inline-start: 6px;
+}
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--forest-700);
+  text-align: left;
+  cursor: pointer;
+}
+.linklike:hover {
+  text-decoration: underline;
+}
+
+.section-head h3 {
+  font-size: var(--fs-md);
+  margin: 0;
+}
+
+/* Mobile */
+@media (max-width: 699px) {
+  .grid--auto {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2);
+  }
+  .grid--auto > .stat {
+    padding: 11px 12px;
+  }
+  .stat__value {
+    font-size: var(--fs-xl);
+  }
+  .stat__sub {
+    font-size: var(--fs-xs);
+  }
+  .page-head h1 {
+    font-size: var(--fs-2xl);
+  }
+  .list--cards .list__item {
+    padding: 12px;
+  }
+  .filters .segmented {
+    flex: 1 1 100%;
+  }
+  .grid--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet .grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .bars {
+    height: 150px;
+  }
+  .aging__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .aging__buckets {
+    grid-column: 1 / -1;
+  }
+  .sum__row {
+    font-size: var(--fs-sm);
+  }
+}
+
+@media print {
+  .print-only-hide,
+  .tabbar,
+  .sidebar,
+  .topbar {
+    display: none !important;
+  }
+  .page {
+    padding: 0;
+  }
+}

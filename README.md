@@ -1,60 +1,67 @@
-# Malak & Sons — Factory
+# MS-Factory
 
-Production, stock and billing for an artisan gelato & pastry workshop.
-React + TypeScript + Vite, PWA-ready, Supabase (auth + Postgres), deployable to Cloudflare Workers/Pages.
+Production, stock and books for the factory, rebuilt screen by screen on top of the existing
+Supabase database and deployed to Cloudflare Workers.
+
+The app is a thin, fast client over one server-side contract: the `factory_load_bootstrap`
+RPC returns the whole company snapshot (settings, items, stock layers, contacts, invoices,
+payments, work orders, movements, ledger) in a single call. Screens read that snapshot and
+derived totals; reports call the ledger RPCs (`get_profit_loss`, `get_trial_balance`,
+`get_stock_valuation`).
 
 ## Screens
 
-- **Dashboard** (`/`) — today's plan, alerts (low stock, pending orders, old balances), quick actions.
-- **Summary** (`/summary`) — the day at a glance: KPIs, schedule, activity feed.
-- **Production** — recipe picker → batch setup (multiplier) → step-by-step weighing → QR label.
-- **Stock** — finished stock, shipments, batch lookup by QR/batch number, movement history.
-- **Raw materials** — par levels, receiving, reorder sheet, item catalog, movement log.
-- **Supplies**, **Schedule**, **Time clock** (breaks/lunch, optional geo check).
-- **Sales** — clients, client portal orders, invoices, payments, balances, product catalog.
-- **Insights** — reports, audit log, business info, admin (recipes, employees, admins).
+| Route | Screen | What it answers |
+| --- | --- | --- |
+| `/` | Dashboard | Sales, purchases, stock value, receivables, 12-month bars, top customers, reorder list, recent movements, debt ageing |
+| `/summary` | Summary (المخلص) | The closing sheet for a month: trading account, cash movement, balances, production, stock by warehouse, closing checks |
+| `/work-orders` | Work orders | Every run: planned vs produced, materials consumed, unit cost, outputs |
+| `/items` | Items | Every item with variants, stock on hand and value |
+| `/stock` | Stock on hand | FIFO valuation per item, variant and warehouse |
+| `/movements` | Movements | Every in and out, with reference |
+| `/invoices` | Invoices | Purchases, sales and returns with outstanding amounts |
+| `/payments` | Payments | Money received and paid, and the invoices they settle |
+| `/contacts` | Customers & suppliers | One ledger per contact with its running balance |
+| `/reports` | Reports | Profit & loss and trial balance per month, straight from the ledger |
+| `/accounts` | Chart of accounts | Posted accounts by type |
+| `/settings` | Settings | Company profile, warehouses, units and team |
 
 ## Local development
 
 ```bash
 npm install
-npm run dev          # http://localhost:12000
-npm run dev -- --demo  # or open /?demo=1 for the in-browser demo dataset
+npm run dev     # http://localhost:12000
+npm run build   # typecheck + production bundle in dist/
 ```
-
-`?demo=1` swaps the data layer for an in-memory dataset — no network, no real data.
 
 ## Environment
 
-Copy `.env.example` to `.env`:
+`.env.example` documents the two client-safe values. Both are defaults in `src/lib/env.ts`,
+so the app works without an `.env` file.
 
 | Variable | Meaning |
 | --- | --- |
 | `VITE_SUPABASE_URL` | Supabase project URL |
 | `VITE_SUPABASE_KEY` | Publishable (anon) key — safe in the client bundle |
-| `VITE_DEMO` | `1` forces the demo dataset |
 
-## Database
-
-The app expects the schema in [`supabase/schema.sql`](supabase/schema.sql). Run it once in the
-Supabase SQL editor. It creates every table, enables RLS (staff read/write, admin-only delete)
-and seeds the `business` row plus one admin email.
-
-After that, create staff accounts in **Authentication → Users** (email + password). An account
-gets the owner/administrator role when its email also exists in `public.admins`.
+Never put a `service_role` / `sb_secret_` key in the client. Users sign in with their own
+factory account; row access is governed by the memberships and RLS policies in the database.
 
 ## Deploy
 
 ```bash
-npm run build
-npx wrangler deploy     # Cloudflare Workers with static assets (wrangler.jsonc)
+npm run deploy   # build + wrangler deploy
 ```
 
-Any static host works too — `dist/` is a plain SPA, so rewrite unknown paths to `index.html`.
+`wrangler.jsonc` serves `dist/` as a single-page app on the `ms-factory` worker.
 
-## Checks
+## Layout
 
-```bash
-npm run typecheck
-npm run build
+```
+src/
+  app/        shell, navigation, router, auth, routes
+  erp/        bootstrap types, API, store, derived totals (KPI)
+  screens/    one file per screen
+  ui/         primitives (buttons, cards, sheets, tables, icons)
+  styles/     design tokens, base, shell, components, screen styles
 ```

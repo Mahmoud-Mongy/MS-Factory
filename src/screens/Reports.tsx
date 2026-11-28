@@ -1,195 +1,179 @@
-import { useMemo, useState } from "react";
-import { useTable } from "../data/queries";
-import { money, num, pct, plural } from "../lib/format";
-import { Badge, Button, Empty, PageHead, Section, Segmented, Stat } from "../ui/primitives";
-import { Progress } from "../ui/primitives";
-import { downloadCsv } from "../lib/csv";
-import { punchWorkedMs } from "../data/selectors";
-import { useToast } from "../ui/Toast";
+import { useCallback, useEffect, useState } from "react";
+import { useErp } from "../erp/store";
+import { callRpc } from "../erp/api";
+import { endOfMonth, money, monthLabel, startOfMonth } from "../erp/format";
+import { latestMonth } from "../erp/kpi";
+import { useData } from "../erp/store";
+import { Empty, PageHead, Section, Stat } from "../ui/primitives";
+import { Segmented } from "../ui/Segmented";
 
-type Range = "7" | "30" | "90";
+interface PlRow {
+  id: number;
+  code: string;
+  name: string;
+  name_ar: string;
+  type: string;
+  amount: number;
+}
+
+interface PlResult {
+  rows: PlRow[];
+  income: number;
+  expenses: number;
+  net_profit: number;
+  start_date: string;
+  end_date: string;
+}
+
+interface TrialRow {
+  id: number;
+  code: string;
+  name: string;
+  name_ar: string;
+  type: string;
+  is_group: boolean;
+  opening_balance: number;
+  period_debit: number;
+  period_credit: number;
+  closing_balance: number;
+}
+
+interface TrialResult {
+  rows: TrialRow[];
+}
+
+type Tab = "pl" | "trial";
 
 export function Reports() {
-  const notify = useToast();
-  const [range, setRange] = useState<Range>("30");
-  const days = Number(range);
+  const b = useData();
+  const { companyId } = useErp();
+  const [tab, setTab] = useState<Tab>("pl");
+  const [month, setMonth] = useState(() => latestMonth(b));
+  const [pl, setPl] = useState<PlResult | null>(null);
+  const [trial, setTrial] = useState<TrialResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const stockMoves = useTable("stock_moves", { order: { column: "created_at", ascending: false } });
-  const materialMoves = useTable("material_moves", { order: { column: "created_at", ascending: false } });
-  const invoices = useTable("invoices", { order: { column: "created_at", ascending: false } });
-  const batches = useTable("batches", { order: { column: "start_time", ascending: false } });
-  const punches = useTable("punches", { order: { column: "clock_in", ascending: false } });
-
-  const since = Date.now() - days * 86_400_000;
-  const within = (value: string) => +new Date(value) >= since;
-
-  const produced = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of stockMoves.data ?? []) {
-      if (m.reason === "production" && within(m.created_at)) map.set(m.product, (map.get(m.product) ?? 0) + Number(m.delta));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const args = { p_company_id: companyId, p_start_date: startOfMonth(month), p_end_date: endOfMonth(month) };
+      if (tab === "pl") setPl(await callRpc<PlResult>("get_profit_loss", args));
+      else setTrial(await callRpc<TrialResult>("get_trial_balance", args));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the report.");
+    } finally {
+      setLoading(false);
     }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]);
-  }, [stockMoves.data, since]);
+  }, [companyId, month, tab]);
 
-  const shipped = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of stockMoves.data ?? []) {
-      if (m.reason === "shipment" && within(m.created_at)) map.set(m.product, (map.get(m.product) ?? 0) + Math.abs(Number(m.delta)));
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]);
-  }, [stockMoves.data, since]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const used = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of materialMoves.data ?? []) {
-      if (m.reason === "production" && within(m.created_at)) map.set(m.material, (map.get(m.material) ?? 0) + Math.abs(Number(m.delta)));
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [materialMoves.data, since]);
-
-  const revenue = useMemo(() => {
-    const rows = (invoices.data ?? []).filter((i) => within(i.created_at));
-    const byClient = new Map<string, number>();
-    for (const i of rows) byClient.set(i.client, (byClient.get(i.client) ?? 0) + Number(i.total));
-    return {
-      total: rows.reduce((a, i) => a + Number(i.total), 0),
-      count: rows.length,
-      clients: [...byClient.entries()].sort((a, b) => b[1] - a[1]),
-    };
-  }, [invoices.data, since]);
-
-  const batchCount = (batches.data ?? []).filter((b) => within(b.start_time)).length;
-  const hours = (punches.data ?? []).filter((p) => within(p.clock_in)).reduce((a, p) => a + punchWorkedMs(p), 0) / 3_600_000;
-  const maxProduced = produced[0]?.[1] ?? 1;
-
-  const exportReport = () => {
-    downloadCsv(`report-${days}d.csv`, [
-      ["Section", "Name", "Value"],
-      ["Production", "Batches", batchCount],
-      ...produced.map(([name, qty]) => ["Produced bins", name, qty]),
-      ...shipped.map(([name, qty]) => ["Shipped bins", name, qty]),
-      ...used.map(([name, qty]) => ["Material used", name, qty]),
-      ["Revenue", "Invoiced", revenue.total],
-      ...revenue.clients.map(([name, amount]) => ["Revenue by client", name, amount]),
-      ["Labour", "Hours", Math.round(hours * 100) / 100],
-    ]);
-    notify("Report exported", "success");
-  };
+  const months = [...new Set([month, latestMonth(b)])].sort().reverse();
 
   return (
     <div className="stack stack--lg">
-      <PageHead
-        eyebrow="Insights"
-        title="Reports"
-        sub="Production, material burn, revenue and labour for the selected window."
-        actions={
-          <Button size="sm" variant="secondary" icon="download" onClick={exportReport}>
-            CSV
-          </Button>
-        }
-      />
+      <PageHead eyebrow="Books" title="Reports" sub="Straight from the ledger: profit and loss, and the trial balance for any month." />
 
-      <Segmented<Range>
-        value={range}
-        onChange={setRange}
-        options={[
-          { value: "7", label: "7 days" },
-          { value: "30", label: "30 days" },
-          { value: "90", label: "90 days" },
-        ]}
-      />
-
-      <div className="grid grid--2 md:grid--3">
-        <Stat label="Bins produced" value={num(produced.reduce((a, p) => a + p[1], 0))} sub={`${batchCount} batches`} tone="accent" />
-        <Stat label="Invoiced" value={money(revenue.total)} sub={plural(revenue.count, "invoice")} />
-        <Stat label="Labour hours" value={num(Math.round(hours * 10) / 10)} sub="From time clock" />
+      <div className="filters">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "pl", label: "Profit & loss" },
+            { value: "trial", label: "Trial balance" },
+          ]}
+        />
+        <select className="select" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthLabel(m)}
+            </option>
+          ))}
+        </select>
       </div>
 
-      <div className="grid lg:cols-main">
-        <div className="stack">
-          <Section title="Production by flavour">
-            {produced.length ? (
-              <div className="card stack stack--sm">
-                {produced.map(([name, qty]) => (
-                  <div key={name}>
-                    <div className="row row--between" style={{ fontSize: 13.5 }}>
-                      <span>{name}</span>
-                      <strong className="num">{num(qty)} bins</strong>
-                    </div>
-                    <div style={{ marginTop: 4 }}>
-                      <Progress value={pct(qty, maxProduced)} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="card"><Empty icon="flask" title="No batches in this window" /></div>
-            )}
-          </Section>
+      {error && <div className="banner banner--danger">{error}</div>}
 
-          <Section title="Material usage">
-            {used.length ? (
+      {tab === "pl" && (
+        <>
+          <div className="grid grid--auto">
+            <Stat label="Income" value={money(pl?.income ?? 0)} tone="accent" />
+            <Stat label="Expenses" value={money(pl?.expenses ?? 0)} />
+            <Stat label="Net profit" value={money(pl?.net_profit ?? 0)} tone={(pl?.net_profit ?? 0) >= 0 ? "accent" : "warn"} />
+          </div>
+          <Section title={`Profit & loss · ${monthLabel(month)}`}>
+            {loading ? (
+              <Empty icon="chart" title="Loading…" />
+            ) : (pl?.rows.length ?? 0) === 0 ? (
+              <Empty icon="chart" title="Nothing posted this month" />
+            ) : (
               <div className="table-wrap">
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Material</th>
-                      <th style={{ textAlign: "end" }}>Used</th>
+                      <th>Code</th>
+                      <th>Account</th>
+                      <th>Type</th>
+                      <th className="num">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {used.map(([name, qty]) => (
-                      <tr key={name}>
-                        <td data-label="Material">{name}</td>
-                        <td data-label="Used" style={{ textAlign: "end" }} className="num">{num(qty)}</td>
+                    {pl?.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td className="mono" data-label="Code">{r.code}</td>
+                        <td data-label="Account">{r.name_ar || r.name}</td>
+                        <td data-label="Type">{r.type}</td>
+                        <td className="num mono" data-label="Amount">{money(r.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : (
-              <div className="card"><Empty icon="leaf" title="No material moves" /></div>
             )}
           </Section>
-        </div>
+        </>
+      )}
 
-        <div className="stack">
-          <Section title="Revenue by client">
-            {revenue.clients.length ? (
-              <div className="list">
-                {revenue.clients.map(([name, amount]) => (
-                  <div key={name} className="list__item">
-                    <div className="list__main">
-                      <span className="list__title">{name}</span>
-                      <span className="list__sub">{pct(amount, revenue.total)}% of invoiced</span>
-                    </div>
-                    <span className="num" style={{ fontWeight: 700 }}>{money(amount)}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="card"><Empty icon="receipt" title="No invoices in this window" /></div>
-            )}
-          </Section>
-
-          <Section title="Shipped">
-            {shipped.length ? (
-              <div className="card stack stack--sm">
-                {shipped.slice(0, 8).map(([name, qty]) => (
-                  <div key={name} className="kv">
-                    <span className="kv__k">{name}</span>
-                    <span className="kv__v num">
-                      <Badge tone="blue">{num(qty)} bins</Badge>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="card"><Empty icon="truck" title="No shipments" /></div>
-            )}
-          </Section>
-        </div>
-      </div>
+      {tab === "trial" && (
+        <Section title={`Trial balance · ${monthLabel(month)}`}>
+          {loading ? (
+            <Empty icon="chart" title="Loading…" />
+          ) : (trial?.rows.length ?? 0) === 0 ? (
+            <Empty icon="chart" title="No balances" />
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Account</th>
+                    <th className="num">Debit</th>
+                    <th className="num">Credit</th>
+                    <th className="num">Closing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trial?.rows
+                    .filter((r) => !r.is_group)
+                    .map((r) => (
+                      <tr key={r.id}>
+                        <td className="mono" data-label="Code">{r.code}</td>
+                        <td data-label="Account">{r.name_ar || r.name}</td>
+                        <td className="num mono" data-label="Debit">{money(r.period_debit)}</td>
+                        <td className="num mono" data-label="Credit">{money(r.period_credit)}</td>
+                        <td className="num mono" data-label="Closing">{money(r.closing_balance)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      )}
     </div>
   );
 }
