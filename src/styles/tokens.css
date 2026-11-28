@@ -1,0 +1,103 @@
+:root {
+  /* Brand */
+  --forest-900: #0d2a1f;
+  --forest-800: #123a2b;
+  --forest-700: #1b4c38;
+  --forest-600: #2f7d4f;
+  --forest-500: #3f9a63;
+  --forest-200: #cfe3d6;
+  --forest-100: #e4efe8;
+  --forest-50: #f1f7f3;
+
+  /* Warm neutrals */
+  --cream: #f7f4ed;
+  --cream-2: #efeae0;
+  --sand: #e3dccd;
+  --paper: #fffdf9;
+
+  /* Accents */
+  --terra-600: #b85a2a;
+  --terra-500: #c2632a;
+  --terra-100: #fbe8d8;
+  --amber-600: #9a6a12;
+  --amber-100: #f8eed6;
+  --blue-600: #2c5b8a;
+  --blue-100: #e5ecf5;
+  --plum-600: #6b4a8a;
+  --plum-100: #ede4f4;
+  --danger-600: #a63c2a;
+  --danger-100: #f8e4df;
+
+  /* Ink */
+  --ink: #14211b;
+  --ink-2: #3c4b43;
+  --ink-3: #6b7a72;
+  --ink-4: #94a29a;
+
+  --line: #e2ddd2;
+  --line-strong: #cfc7b8;
+  --focus: #2f7d4f;
+
+  /* Type */
+  --font-sans: "Outfit", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 21px;
+  --fs-2xl: 26px;
+  --fs-3xl: 34px;
+
+  /* Space */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s7: 32px;
+  --s8: 44px;
+
+  /* Shape */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(20, 33, 27, 0.06), 0 1px 1px rgba(20, 33, 27, 0.04);
+  --shadow-2: 0 6px 20px -8px rgba(20, 33, 27, 0.22), 0 2px 6px rgba(20, 33, 27, 0.06);
+  --shadow-3: 0 24px 60px -24px rgba(13, 42, 31, 0.45);
+
+  /* Layout */
+  --shell-max: 1200px;
+  --sidebar-w: 252px;
+  --tabbar-h: 64px;
+  --header-h: 60px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-theme="dark"] {
+  --cream: #0f1713;
+  --cream-2: #16211b;
+  --sand: #22302a;
+  --paper: #16211c;
+  --line: #26332c;
+  --line-strong: #34443b;
+  --ink: #eef4f0;
+  --ink-2: #cbd6d0;
+  --ink-3: #9caaa3;
+  --ink-4: #78877f;
+  --forest-50: #16241d;
+  --forest-100: #1b2f26;
+  --forest-200: #233d31;
+  --terra-100: #3a2419;
+  --amber-100: #382c14;
+  --blue-100: #1a2735;
+  --plum-100: #241a2f;
+  --danger-100: #3a1d18;
+  --shadow-2: 0 6px 20px -8px rgba(0, 0, 0, 0.6);
+}
